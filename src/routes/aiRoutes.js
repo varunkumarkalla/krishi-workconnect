@@ -9,10 +9,10 @@ router.post('/create-job', authenticate, requireRole('FARMER'), async (req, res,
   try {
     const { prompt } = req.body;
 
-    if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 5) {
+    if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 5 || prompt.trim().length > 2000) {
       return res.status(400).json({
         success: false,
-        error: 'Please provide a clear description in Telugu or English (at least 5 characters).'
+        error: 'Please provide a clear description in Telugu or English (5 to 2000 characters).'
       });
     }
 

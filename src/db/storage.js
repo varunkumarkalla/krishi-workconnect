@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const DATA_DIR = path.join(__dirname, '../../data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
-// In-memory data store structure
+// In-memory data store
 let db = {
   users: [],
   jobs: [],
@@ -14,16 +14,114 @@ let db = {
   payments: []
 };
 
-// Helper to persist database to disk
-function persist() {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('[Storage] Error persisting database to disk:', err.message);
+// High-performance O(1) in-memory index maps
+const userById = new Map();
+const userByPhone = new Map();
+const userByEmail = new Map();
+const jobById = new Map();
+const appsByJob = new Map();
+const appsByWorker = new Map();
+const appByJobAndWorker = new Map();
+const attByJob = new Map();
+const attByJobAndWorker = new Map();
+const payByJob = new Map();
+const payByWorker = new Map();
+const payByJobAndWorker = new Map();
+
+// Helper to rebuild all relational index maps
+function rebuildIndexes() {
+  userById.clear();
+  userByPhone.clear();
+  userByEmail.clear();
+  jobById.clear();
+  appsByJob.clear();
+  appsByWorker.clear();
+  appByJobAndWorker.clear();
+  attByJob.clear();
+  attByJobAndWorker.clear();
+  payByJob.clear();
+  payByWorker.clear();
+  payByJobAndWorker.clear();
+
+  for (const u of db.users) {
+    if (u.id) userById.set(u.id, u);
+    if (u.phone) userByPhone.set(u.phone, u);
+    if (u.email) userByEmail.set(u.email.toLowerCase(), u);
   }
+
+  for (const j of db.jobs) {
+    if (j.id) jobById.set(j.id, j);
+  }
+
+  for (const a of db.applications) {
+    if (!appsByJob.has(a.jobId)) appsByJob.set(a.jobId, []);
+    appsByJob.get(a.jobId).push(a);
+
+    if (!appsByWorker.has(a.workerId)) appsByWorker.set(a.workerId, []);
+    appsByWorker.get(a.workerId).push(a);
+
+    appByJobAndWorker.set(`${a.jobId}_${a.workerId}`, a);
+  }
+
+  for (const att of db.attendance) {
+    if (!attByJob.has(att.jobId)) attByJob.set(att.jobId, []);
+    attByJob.get(att.jobId).push(att);
+
+    attByJobAndWorker.set(`${att.jobId}_${att.workerId}`, att);
+  }
+
+  for (const p of db.payments) {
+    if (!payByJob.has(p.jobId)) payByJob.set(p.jobId, []);
+    payByJob.get(p.jobId).push(p);
+
+    if (!payByWorker.has(p.workerId)) payByWorker.set(p.workerId, []);
+    payByWorker.get(p.workerId).push(p);
+
+    payByJobAndWorker.set(`${p.jobId}_${p.workerId}`, p);
+  }
+}
+
+let isPersisting = false;
+let needsPersist = false;
+
+// Efficient asynchronous disk persistence
+function persist(sync = false) {
+  needsPersist = true;
+
+  if (sync) {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+      needsPersist = false;
+    } catch (err) {
+      console.error('[Storage] Error during sync persist:', err.message);
+    }
+    return;
+  }
+
+  if (isPersisting) return;
+  isPersisting = true;
+
+  setImmediate(() => {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFile(DB_FILE, JSON.stringify(db, null, 2), 'utf-8', (err) => {
+        isPersisting = false;
+        if (err) {
+          console.error('[Storage] Error during async persist:', err.message);
+        } else {
+          needsPersist = false;
+        }
+      });
+    } catch (err) {
+      isPersisting = false;
+      console.error('[Storage] Error scheduling persist:', err.message);
+    }
+  });
 }
 
 // Helper to load database from disk or seed
@@ -32,7 +130,8 @@ function init() {
     if (fs.existsSync(DB_FILE)) {
       const data = fs.readFileSync(DB_FILE, 'utf-8');
       db = JSON.parse(data);
-      console.log('[Storage] Loaded database from disk.');
+      rebuildIndexes();
+      console.log('[Storage] Loaded database from disk with active indexes.');
     } else {
       console.log('[Storage] No existing database found. Seeding initial demo data...');
       seed();
@@ -239,20 +338,20 @@ function seed() {
     payments: demoPayments
   };
 
-  persist();
+  rebuildIndexes();
+  persist(true);
   console.log('[Storage] Demo data seeded successfully.');
 }
 
-// Storage API abstraction (can be adapted to Firestore for Google Cloud Run)
+// Storage API abstraction
 const Storage = {
-  // Initialize storage
   init,
 
-  // Users
+  // Users (O(1) lookups)
   getUsers: () => db.users,
-  findUserById: (id) => db.users.find((u) => u.id === id),
-  findUserByEmail: (email) => db.users.find((u) => u.email.toLowerCase() === (email || '').toLowerCase()),
-  findUserByPhone: (phone) => db.users.find((u) => u.phone === phone),
+  findUserById: (id) => userById.get(id) || null,
+  findUserByEmail: (email) => (email ? userByEmail.get(email.toLowerCase()) || null : null),
+  findUserByPhone: (phone) => (phone ? userByPhone.get(phone) || null : null),
   createUser: (userData) => {
     const newUser = {
       id: 'usr_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
@@ -260,13 +359,16 @@ const Storage = {
       ...userData
     };
     db.users.push(newUser);
+    userById.set(newUser.id, newUser);
+    if (newUser.phone) userByPhone.set(newUser.phone, newUser);
+    if (newUser.email) userByEmail.set(newUser.email.toLowerCase(), newUser);
     persist();
     return newUser;
   },
 
-  // Jobs
+  // Jobs (O(1) lookups)
   getJobs: () => db.jobs,
-  findJobById: (id) => db.jobs.find((j) => j.id === id),
+  findJobById: (id) => jobById.get(id) || null,
   createJob: (jobData) => {
     const newJob = {
       id: 'job_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
@@ -276,29 +378,31 @@ const Storage = {
       ...jobData
     };
     db.jobs.push(newJob);
+    jobById.set(newJob.id, newJob);
     persist();
     return newJob;
   },
   updateJob: (id, updateData) => {
-    const idx = db.jobs.findIndex((j) => j.id === id);
-    if (idx === -1) return null;
-    db.jobs[idx] = { ...db.jobs[idx], ...updateData, updatedAt: new Date().toISOString() };
+    const job = jobById.get(id);
+    if (!job) return null;
+    Object.assign(job, updateData, { updatedAt: new Date().toISOString() });
     persist();
-    return db.jobs[idx];
+    return job;
   },
   deleteJob: (id) => {
     const idx = db.jobs.findIndex((j) => j.id === id);
     if (idx === -1) return false;
     db.jobs.splice(idx, 1);
+    jobById.delete(id);
     persist();
     return true;
   },
 
-  // Applications
+  // Applications (O(1) lookups)
   getApplications: () => db.applications,
-  findApplication: (jobId, workerId) => db.applications.find((a) => a.jobId === jobId && a.workerId === workerId),
-  getApplicationsByJob: (jobId) => db.applications.filter((a) => a.jobId === jobId),
-  getApplicationsByWorker: (workerId) => db.applications.filter((a) => a.workerId === workerId),
+  findApplication: (jobId, workerId) => appByJobAndWorker.get(`${jobId}_${workerId}`) || null,
+  getApplicationsByJob: (jobId) => appsByJob.get(jobId) || [],
+  getApplicationsByWorker: (workerId) => appsByWorker.get(workerId) || [],
   createApplication: (appData) => {
     const newApp = {
       id: 'app_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
@@ -307,18 +411,28 @@ const Storage = {
       ...appData
     };
     db.applications.push(newApp);
+
+    if (!appsByJob.has(newApp.jobId)) appsByJob.set(newApp.jobId, []);
+    appsByJob.get(newApp.jobId).push(newApp);
+
+    if (!appsByWorker.has(newApp.workerId)) appsByWorker.set(newApp.workerId, []);
+    appsByWorker.get(newApp.workerId).push(newApp);
+
+    appByJobAndWorker.set(`${newApp.jobId}_${newApp.workerId}`, newApp);
+
     persist();
     return newApp;
   },
   updateApplicationStatus: (jobId, workerId, status) => {
-    const app = db.applications.find((a) => a.jobId === jobId && a.workerId === workerId);
+    const app = appByJobAndWorker.get(`${jobId}_${workerId}`);
     if (!app) return null;
     app.status = status;
     app.updatedAt = new Date().toISOString();
     
     // Update confirmedCount on job
-    const confirmedApps = db.applications.filter((a) => a.jobId === jobId && a.status === 'CONFIRMED');
-    const job = db.jobs.find((j) => j.id === jobId);
+    const jobApps = appsByJob.get(jobId) || [];
+    const confirmedApps = jobApps.filter((a) => a.status === 'CONFIRMED');
+    const job = jobById.get(jobId);
     if (job) {
       job.confirmedCount = confirmedApps.length;
       if (job.confirmedCount >= job.workersRequired && job.status === 'OPEN') {
@@ -332,11 +446,11 @@ const Storage = {
     return app;
   },
 
-  // Attendance
-  getAttendanceByJob: (jobId) => db.attendance.filter((att) => att.jobId === jobId),
-  findAttendance: (jobId, workerId) => db.attendance.find((att) => att.jobId === jobId && att.workerId === workerId),
+  // Attendance (O(1) lookups)
+  getAttendanceByJob: (jobId) => attByJob.get(jobId) || [],
+  findAttendance: (jobId, workerId) => attByJobAndWorker.get(`${jobId}_${workerId}`) || null,
   setAttendance: (jobId, workerId, status, markedBy) => {
-    let record = db.attendance.find((att) => att.jobId === jobId && att.workerId === workerId);
+    let record = attByJobAndWorker.get(`${jobId}_${workerId}`);
     if (record) {
       record.status = status;
       record.markedAt = new Date().toISOString();
@@ -351,20 +465,25 @@ const Storage = {
         markedBy
       };
       db.attendance.push(record);
+
+      if (!attByJob.has(jobId)) attByJob.set(jobId, []);
+      attByJob.get(jobId).push(record);
+
+      attByJobAndWorker.set(`${jobId}_${workerId}`, record);
     }
     persist();
     return record;
   },
 
-  // Payments
-  getPaymentsByJob: (jobId) => db.payments.filter((p) => p.jobId === jobId),
-  findPayment: (jobId, workerId) => db.payments.find((p) => p.jobId === jobId && p.workerId === workerId),
-  getPaymentsByWorker: (workerId) => db.payments.filter((p) => p.workerId === workerId),
+  // Payments (O(1) lookups)
+  getPaymentsByJob: (jobId) => payByJob.get(jobId) || [],
+  findPayment: (jobId, workerId) => payByJobAndWorker.get(`${jobId}_${workerId}`) || null,
+  getPaymentsByWorker: (workerId) => payByWorker.get(workerId) || [],
   setPayment: (jobId, workerId, amount, status, markedBy) => {
-    let record = db.payments.find((p) => p.jobId === jobId && p.workerId === workerId);
+    let record = payByJobAndWorker.get(`${jobId}_${workerId}`);
     if (record) {
       record.status = status;
-      record.amount = amount || record.amount;
+      record.amount = amount !== undefined ? amount : record.amount;
       record.markedAt = status === 'PAID' ? new Date().toISOString() : record.markedAt;
       record.markedBy = markedBy;
     } else {
@@ -378,6 +497,14 @@ const Storage = {
         markedBy
       };
       db.payments.push(record);
+
+      if (!payByJob.has(jobId)) payByJob.set(jobId, []);
+      payByJob.get(jobId).push(record);
+
+      if (!payByWorker.has(workerId)) payByWorker.set(workerId, []);
+      payByWorker.get(workerId).push(record);
+
+      payByJobAndWorker.set(`${jobId}_${workerId}`, record);
     }
     persist();
     return record;

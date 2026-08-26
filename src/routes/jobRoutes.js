@@ -1,7 +1,7 @@
 const express = require('express');
 const Storage = require('../db/storage');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { validateJobCreate, sanitizeString } = require('../middleware/validation');
+const { validateJobCreate, validateJobUpdate, sanitizeString } = require('../middleware/validation');
 
 const router = express.Router();
 
@@ -12,14 +12,14 @@ router.get('/', (req, res, next) => {
     const { village, crop, workType, status, search } = req.query;
     let jobs = Storage.getJobs();
 
-    // Default to OPEN or IN_PROGRESS jobs if no explicit status filter
+    // Default to OPEN, FULL or IN_PROGRESS jobs if no explicit status filter
     if (status) {
       jobs = jobs.filter((j) => j.status.toUpperCase() === status.toUpperCase());
     } else {
       jobs = jobs.filter((j) => ['OPEN', 'FULL', 'IN_PROGRESS'].includes(j.status));
     }
 
-    if (village) {
+    if (village && village.toLowerCase() !== 'all') {
       jobs = jobs.filter((j) => j.village.toLowerCase() === village.toLowerCase());
     }
 
@@ -42,7 +42,7 @@ router.get('/', (req, res, next) => {
       );
     }
 
-    // Sort by latest created first
+    // Sort latest created first
     jobs.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     res.json({
@@ -61,7 +61,7 @@ router.get('/mine', authenticate, requireRole('FARMER'), (req, res, next) => {
     const farmerId = req.user.id;
     const allJobs = Storage.getJobs().filter((j) => j.farmerId === farmerId);
 
-    // Enrich each job with applicants, attendance and payments
+    // Enrich each job with applicants, attendance, and payments
     const enrichedJobs = allJobs.map((job) => {
       const applications = Storage.getApplicationsByJob(job.id);
       const attendance = Storage.getAttendanceByJob(job.id);
@@ -143,7 +143,7 @@ router.get('/:id', (req, res, next) => {
 });
 
 // PUT /api/jobs/:id - Update job (Farmer only, must own job)
-router.put('/:id', authenticate, requireRole('FARMER'), (req, res, next) => {
+router.put('/:id', authenticate, requireRole('FARMER'), validateJobUpdate, (req, res, next) => {
   try {
     const job = Storage.findJobById(req.params.id);
     if (!job) {
@@ -189,7 +189,7 @@ router.delete('/:id', authenticate, requireRole('FARMER'), (req, res, next) => {
       return res.status(403).json({ success: false, error: 'Forbidden: You can only cancel your own jobs.' });
     }
 
-    // Mark as CANCELLED or delete
+    // Mark as CANCELLED
     Storage.updateJob(job.id, { status: 'CANCELLED' });
 
     res.json({
@@ -276,8 +276,8 @@ router.post('/:id/confirm-worker', authenticate, requireRole('FARMER'), (req, re
     }
 
     const { workerId, status } = req.body;
-    if (!workerId) {
-      return res.status(400).json({ success: false, error: 'Worker ID is required.' });
+    if (!workerId || typeof workerId !== 'string') {
+      return res.status(400).json({ success: false, error: 'Valid Worker ID is required.' });
     }
 
     const validStatuses = ['CONFIRMED', 'REJECTED', 'APPLIED'];
@@ -322,8 +322,8 @@ router.post('/:id/attendance', authenticate, requireRole('FARMER'), (req, res, n
     }
 
     const { workerId, status } = req.body;
-    if (!workerId) {
-      return res.status(400).json({ success: false, error: 'Worker ID is required.' });
+    if (!workerId || typeof workerId !== 'string') {
+      return res.status(400).json({ success: false, error: 'Valid Worker ID is required.' });
     }
 
     const upperStatus = (status || '').toUpperCase();
@@ -361,8 +361,8 @@ router.post('/:id/payment', authenticate, requireRole('FARMER'), (req, res, next
     }
 
     const { workerId, status, amount } = req.body;
-    if (!workerId) {
-      return res.status(400).json({ success: false, error: 'Worker ID is required.' });
+    if (!workerId || typeof workerId !== 'string') {
+      return res.status(400).json({ success: false, error: 'Valid Worker ID is required.' });
     }
 
     const upperStatus = (status || '').toUpperCase();
@@ -370,7 +370,15 @@ router.post('/:id/payment', authenticate, requireRole('FARMER'), (req, res, next
       return res.status(400).json({ success: false, error: 'Payment status must be PAID or PENDING.' });
     }
 
-    const paymentAmount = amount ? parseFloat(amount) : job.wage;
+    let paymentAmount = job.wage;
+    if (amount !== undefined) {
+      const parsedAmount = parseFloat(amount);
+      if (isNaN(parsedAmount) || parsedAmount < 0 || parsedAmount > 100000) {
+        return res.status(400).json({ success: false, error: 'Payment amount must be a valid non-negative number.' });
+      }
+      paymentAmount = parsedAmount;
+    }
+
     const record = Storage.setPayment(job.id, workerId, paymentAmount, upperStatus, req.user.id);
 
     res.json({

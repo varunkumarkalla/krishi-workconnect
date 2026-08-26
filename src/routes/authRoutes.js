@@ -4,8 +4,12 @@ const jwt = require('jsonwebtoken');
 const Storage = require('../db/storage');
 const { authenticate, JWT_SECRET } = require('../middleware/auth');
 const { validateRegister, validateLogin } = require('../middleware/validation');
+const rateLimiter = require('../middleware/rateLimiter');
 
 const router = express.Router();
+
+// Rate limiter for auth endpoints (100 req/min per IP to prevent brute force while allowing rapid automated tests)
+const authLimiter = rateLimiter({ windowMs: 60 * 1000, max: 100, message: 'Too many login/registration attempts. Please try again in 1 minute.' });
 
 // Helper to generate token
 function createToken(user) {
@@ -23,7 +27,7 @@ function createToken(user) {
 }
 
 // POST /api/auth/register
-router.post('/register', validateRegister, (req, res, next) => {
+router.post('/register', authLimiter, validateRegister, (req, res, next) => {
   try {
     const { name, role, phone, email, village, password, skills } = req.body;
 
@@ -75,7 +79,7 @@ router.post('/register', validateRegister, (req, res, next) => {
 });
 
 // POST /api/auth/login
-router.post('/login', validateLogin, (req, res, next) => {
+router.post('/login', authLimiter, validateLogin, (req, res, next) => {
   try {
     const { identifier, password } = req.body;
 

@@ -574,9 +574,9 @@ const App = {
                       <div style="margin-top: 4px;">🎟️ Attendance: <strong>${h.attendance}</strong></div>
                     </div>
                   </div>
-                  <div style="border-top: 1px dashed var(--border-color); padding-top: 8px; font-size: 0.95rem; font-weight: 700; color: var(--primary-800); display: flex; justify-content: space-between;">
-                    <span>Wage:</span>
-                    <span>₹${h.wageEarned}</span>
+                  <div style="border-top: 1px dashed var(--border-color); padding-top: 8px; font-size: 0.95rem; font-weight: 700; color: var(--primary-800); display: flex; justify-content: space-between; align-items: center;">
+                    <span>${h.paymentStatus === 'PAID' ? '✅ Paid Wage:' : '⏳ Pending Wage:'}</span>
+                    <span style="color: ${h.paymentStatus === 'PAID' ? 'var(--primary-700)' : 'var(--accent-amber)'};">₹${h.wageEarned}</span>
                   </div>
                 </div>
               `;
