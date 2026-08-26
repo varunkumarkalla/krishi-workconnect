@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Krishi WorkConnect - Village-level agricultural employment platform connecting farmers with daily-wage workers with AI job creation in Telugu and English.">
+  <title>Krishi WorkConnect - Agricultural Employment Platform</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <!-- Accessibility Skip Link -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Top Demo Switcher Banner -->
+  <aside class="demo-banner" aria-label="Demo account switcher">
+    <div class="demo-container">
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <span style="font-size: 1.1rem;" aria-hidden="true">🧪</span>
+        <strong data-i18n="demoAccounts">Quick Demo Switch:</strong>
+      </div>
+      <div class="demo-chips" id="demo-chips">
+        <button type="button" class="demo-chip" data-demo="farmer_ramesh" aria-label="Switch to Farmer Ramesh Patel (Kankipadu)">
+          👨‍🌾 Ramesh Patel (Farmer, Kankipadu)
+        </button>
+        <button type="button" class="demo-chip" data-demo="farmer_venkat" aria-label="Switch to Farmer Venkat Reddy (Gollapudi)">
+          👨‍🌾 Venkat Reddy (Farmer, Gollapudi)
+        </button>
+        <button type="button" class="demo-chip" data-demo="worker_lakshmi" aria-label="Switch to Worker Lakshmi Devi (Kankipadu)">
+          👩‍🌾 Lakshmi Devi (Worker, Kankipadu)
+        </button>
+        <button type="button" class="demo-chip" data-demo="worker_raju" aria-label="Switch to Worker Raju Kumar (Gollapudi)">
+          👨‍🌾 Raju Kumar (Worker, Gollapudi)
+        </button>
+        <button type="button" class="demo-chip" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5);" onclick="window.App.handleResetDemo()" aria-label="Reset demo data">
+          <span data-i18n="resetDemo">🔄 Reset Demo Data</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Navbar -->
+  <header class="navbar" role="banner">
+    <div class="nav-container">
+      <a href="/" class="brand" aria-label="Krishi WorkConnect Home">
+        <span class="brand-icon" aria-hidden="true">🌾</span>
+        <div class="brand-text">
+          <h1 data-i18n="appTitle">Krishi WorkConnect</h1>
+          <p data-i18n="appSubtitle">Village Agricultural Employment Platform</p>
+        </div>
+      </a>
+
+      <div class="nav-controls">
+        <!-- Language Switcher -->
+        <div class="lang-switcher" role="group" aria-label="Language Switcher">
+          <button type="button" class="lang-btn active" id="btn-lang-en" onclick="window.I18n.setLanguage('en')" aria-label="Switch to English">English</button>
+          <button type="button" class="lang-btn" id="btn-lang-te" onclick="window.I18n.setLanguage('te')" aria-label="Switch to Telugu">తెలుగు</button>
+        </div>
+
+        <!-- User Authentication & Profile -->
+        <div id="auth-controls" style="display: flex; align-items: center; gap: 8px;">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main id="main-content" class="main-content" role="main">
+    <!-- Rendered dynamically by app.js based on role (WORKER vs FARMER) -->
+    <div id="view-container">
+      <div style="text-align: center; padding: 40px;">
+        <p>Loading Krishi WorkConnect...</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal: Job Details & Direct Contact -->
+  <div class="modal-overlay" id="job-details-modal" role="dialog" aria-modal="true" aria-labelledby="details-modal-heading">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="details-modal-heading" data-i18n="jobDetailsTitle">Job Details & Direct Contact</h2>
+        <button type="button" class="modal-close-btn" onclick="window.App.closeModals()" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="job-details-modal-body">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Create Job with AI -->
+  <div class="modal-overlay" id="ai-job-modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-heading">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="ai-modal-heading" data-i18n="aiModalTitle">Create Job with AI (Telugu / English)</h2>
+        <button type="button" class="modal-close-btn" onclick="window.App.closeModals()" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p data-i18n="aiModalSubtitle" style="font-size: 0.9rem;">
+          Type or speak naturally in Telugu or English. AI will extract all details for your review before publishing.
+        </p>
+
+        <!-- Prompt input -->
+        <div class="form-group" id="ai-prompt-section">
+          <label for="ai-prompt-input" data-i18n="description">Voice / Text Description (Telugu or English):</label>
+          <textarea id="ai-prompt-input" class="form-textarea" rows="4" 
+            data-i18n-placeholder="aiPromptPlaceholder"
+            placeholder="e.g. రేపు ఉదయం 10 మంది కావాలి వరి కోతకు. ఒక్కొక్కరికి రోజుకు 600 రూపాయలు ఇస్తాను. రామాలయం దగ్గర పొలం."></textarea>
+          
+          <!-- Example prompt chips -->
+          <div class="ai-example-chips" role="group" aria-label="Sample Prompts">
+            <span style="font-size: 0.8rem; color: var(--text-light); align-self: center;">Try sample:</span>
+            <button type="button" class="ai-chip" onclick="window.App.setAiPrompt('telugu_paddy')">🌾 రేపు వరి కోత (Paddy)</button>
+            <button type="button" class="ai-chip" onclick="window.App.setAiPrompt('telugu_cotton')">🌿 ఎల్లుండి ప్రత్తి తీత (Cotton)</button>
+            <button type="button" class="ai-chip" onclick="window.App.setAiPrompt('english_chilli')">🌶️ Chilli Picking (English)</button>
+            <button type="button" class="ai-chip" onclick="window.App.setAiPrompt('english_maize')">🌽 Maize Planting (English)</button>
+          </div>
+
+          <button type="button" class="btn btn-ai btn-full" id="btn-extract-ai" onclick="window.App.handleAiExtract()" style="margin-top: 12px;">
+            <span data-i18n="aiExtractBtn">🤖 Extract Job Details with AI</span>
+          </button>
+        </div>
+
+        <!-- AI Review & Confirmation Screen -->
+        <div id="ai-review-section" style="display: none;">
+          <div style="background: var(--accent-gold-light); color: var(--accent-amber); padding: 10px 14px; border-radius: var(--radius-md); font-size: 0.88rem; font-weight: 600; margin-bottom: 12px;" data-i18n="aiReviewNote">
+            ⚠️ Please verify the extracted fields below before publishing. AI will never publish automatically.
+          </div>
+
+          <form id="ai-review-form" onsubmit="window.App.handlePublishAiJob(event)">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ai-crop" data-i18n="crop">Crop</label>
+                <input type="text" id="ai-crop" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label for="ai-workType" data-i18n="workType">Work Type</label>
+                <input type="text" id="ai-workType" class="form-input" required>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ai-date" data-i18n="date">Date</label>
+                <input type="date" id="ai-date" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label for="ai-startTime" data-i18n="time">Start Time</label>
+                <input type="text" id="ai-startTime" class="form-input" placeholder="07:00 AM" required>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ai-workersRequired" data-i18n="workersNeeded">Workers Needed</label>
+                <input type="number" id="ai-workersRequired" class="form-input" min="1" required>
+              </div>
+              <div class="form-group">
+                <label for="ai-wage" data-i18n="wage">Daily Wage (₹)</label>
+                <input type="number" id="ai-wage" class="form-input" min="100" step="50" required>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ai-village" data-i18n="village">Village</label>
+                <select id="ai-village" class="form-select" required>
+                  <option value="Kankipadu">Kankipadu (కంకిపాడు)</option>
+                  <option value="Gollapudi">Gollapudi (గొల్లపూడి)</option>
+                  <option value="Gudivada">Gudivada (గుడివాడ)</option>
+                  <option value="Nuzvid">Nuzvid (నూజివీడు)</option>
+                  <option value="Tadepalli">Tadepalli (తాడేపల్లి)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="ai-fieldLocation" data-i18n="location">Field Location / Landmark</label>
+                <input type="text" id="ai-fieldLocation" class="form-input" placeholder="e.g. Near Ramalayam Temple" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ai-description" data-i18n="description">Work Description / Meals / Perks</label>
+              <textarea id="ai-description" class="form-textarea" rows="2"></textarea>
+            </div>
+
+            <div class="modal-footer" style="padding: 12px 0 0 0; margin-top: 14px;">
+              <button type="button" class="btn btn-secondary" onclick="window.App.backToAiPrompt()" data-i18n="cancelBtn">Back</button>
+              <button type="submit" class="btn btn-primary" id="btn-submit-ai-job" data-i18n="publishJobBtn">🚀 Confirm & Publish Job</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Manual Post / Edit Job -->
+  <div class="modal-overlay" id="manual-job-modal" role="dialog" aria-modal="true" aria-labelledby="manual-modal-heading">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="manual-modal-heading" data-i18n="createJobManual">Post New Agricultural Job</h2>
+        <button type="button" class="modal-close-btn" onclick="window.App.closeModals()" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="manual-job-form" onsubmit="window.App.handleManualJobSubmit(event)">
+          <input type="hidden" id="manual-job-id">
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="manual-crop" data-i18n="crop">Crop</label>
+              <input type="text" id="manual-crop" class="form-input" placeholder="e.g. Paddy (వరి)" required>
+            </div>
+            <div class="form-group">
+              <label for="manual-workType" data-i18n="workType">Work Type</label>
+              <input type="text" id="manual-workType" class="form-input" placeholder="e.g. Harvesting (కోత)" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="manual-date" data-i18n="date">Date</label>
+              <input type="date" id="manual-date" class="form-input" required>
+            </div>
+            <div class="form-group">
+              <label for="manual-startTime" data-i18n="time">Start Time</label>
+              <input type="text" id="manual-startTime" class="form-input" placeholder="07:00 AM" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="manual-workersRequired" data-i18n="workersNeeded">Workers Needed</label>
+              <input type="number" id="manual-workersRequired" class="form-input" min="1" value="5" required>
+            </div>
+            <div class="form-group">
+              <label for="manual-wage" data-i18n="wage">Daily Wage (₹)</label>
+              <input type="number" id="manual-wage" class="form-input" min="100" step="50" value="600" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="manual-village" data-i18n="village">Village</label>
+              <select id="manual-village" class="form-select" required>
+                <option value="Kankipadu">Kankipadu (కంకిపాడు)</option>
+                <option value="Gollapudi">Gollapudi (గొల్లపూడి)</option>
+                <option value="Gudivada">Gudivada (గుడివాడ)</option>
+                <option value="Nuzvid">Nuzvid (నూజివీడు)</option>
+                <option value="Tadepalli">Tadepalli (తాడేపల్లి)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="manual-fieldLocation" data-i18n="location">Field Location / Landmark</label>
+              <input type="text" id="manual-fieldLocation" class="form-input" placeholder="e.g. South Canal Bank" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="manual-description" data-i18n="description">Work Description / Meals / Perks</label>
+            <textarea id="manual-description" class="form-textarea" rows="2" placeholder="e.g. Drinking water and lunch provided."></textarea>
+          </div>
+
+          <div class="modal-footer" style="padding: 12px 0 0 0; margin-top: 14px;">
+            <button type="button" class="btn btn-secondary" onclick="window.App.closeModals()" data-i18n="cancelBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" data-i18n="publishJobBtn">🚀 Post Job</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Auth Login / Register -->
+  <div class="modal-overlay" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-heading">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="auth-modal-heading" data-i18n="login">Login / Register</h2>
+        <button type="button" class="modal-close-btn" onclick="window.App.closeModals()" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+          <button type="button" class="btn btn-secondary btn-full" id="tab-login" onclick="window.App.switchAuthTab('login')">Login</button>
+          <button type="button" class="btn btn-secondary btn-full" id="tab-register" onclick="window.App.switchAuthTab('register')">Register</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" onsubmit="window.App.handleLogin(event)">
+          <div class="form-group">
+            <label for="login-identifier" data-i18n="phone">Phone Number or Email</label>
+            <input type="text" id="login-identifier" class="form-input" placeholder="e.g. 9876543210" required>
+          </div>
+          <div class="form-group">
+            <label for="login-password" data-i18n="password">Password</label>
+            <input type="password" id="login-password" class="form-input" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full" style="margin-top: 12px;" data-i18n="login">Login</button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="register-form" style="display: none;" onsubmit="window.App.handleRegister(event)">
+          <div class="form-group">
+            <label for="reg-name" data-i18n="name">Full Name</label>
+            <input type="text" id="reg-name" class="form-input" placeholder="e.g. Ramesh Patel" required>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-role" data-i18n="role">Role</label>
+              <select id="reg-role" class="form-select" required>
+                <option value="WORKER">Worker (కూలీ)</option>
+                <option value="FARMER">Farmer (రైతు)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="reg-village" data-i18n="village">Village</label>
+              <select id="reg-village" class="form-select" required>
+                <option value="Kankipadu">Kankipadu</option>
+                <option value="Gollapudi">Gollapudi</option>
+                <option value="Gudivada">Gudivada</option>
+                <option value="Nuzvid">Nuzvid</option>
+                <option value="Tadepalli">Tadepalli</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="reg-phone" data-i18n="phone">Phone Number</label>
+            <input type="tel" id="reg-phone" class="form-input" placeholder="10-digit number" required>
+          </div>
+          <div class="form-group">
+            <label for="reg-password" data-i18n="password">Password</label>
+            <input type="password" id="reg-password" class="form-input" minlength="6" placeholder="Min 6 characters" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full" style="margin-top: 12px;" data-i18n="register">Register Account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Alert -->
+  <div id="toast" class="alert-toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts -->
+  <script src="/js/i18n.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
